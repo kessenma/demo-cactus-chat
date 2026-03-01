@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -8,23 +8,37 @@ import {
   TextInput,
   ActivityIndicator,
   Alert,
+  Switch,
 } from 'react-native';
 import Slider from '@react-native-community/slider';
-import { Trash, Download, ChevronDown, ChevronUp } from 'lucide-react-native';
+import { Trash, Download, ChevronDown, ChevronUp, Smartphone, RotateCcw, Info } from 'lucide-react-native';
 import { CactusLM, CactusSTT, type CactusModel, type CactusSTTModel } from 'cactus-react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 
 import { useSettingsStore } from '../store/settingsStore';
 import { useModelStore } from '../store/modelStore';
 import {
+  formatBytes,
   formatModelSize,
   getModelDisplayName,
   isModelDownloaded,
   deleteModel,
 } from '../utils/cactusHelpers';
+import { useDeviceStats } from '../hooks/useDeviceStats';
 import { useCactusLM } from '../contexts/CactusLMContext';
 import { useCactusSTT } from '../contexts/CactusSTTContext';
 import { colors, spacing, typography, borderRadius } from '../constants/theme';
+
+const MODEL_COLORS = [
+  '#000000',
+  '#555555',
+  '#888888',
+  '#aaaaaa',
+  '#cccccc',
+  '#333333',
+  '#777777',
+  '#bbbbbb',
+];
 
 export default function SettingsScreen() {
   const cactusLM = useCactusLM();
@@ -46,6 +60,7 @@ export default function SettingsScreen() {
     selectedSTTModelSlug,
     languageModelsExpanded,
     sttModelsExpanded,
+    deviceInfoExpanded,
     setMaxTokens,
     setTemperature,
     setTopP,
@@ -55,6 +70,7 @@ export default function SettingsScreen() {
     setSelectedSTTModelSlug,
     setLanguageModelsExpanded,
     setSTTModelsExpanded,
+    setDeviceInfoExpanded,
   } = useSettingsStore();
 
   const {
@@ -65,6 +81,18 @@ export default function SettingsScreen() {
     completeDownload,
     refreshModels,
   } = useModelStore();
+
+  const deviceStats = useDeviceStats(deviceInfoExpanded, downloadingModels.size > 0, downloadingModels);
+  const [highlightedModelSlug, setHighlightedModelSlug] = useState<string | null>(null);
+  const [liveMonitorInfoExpanded, setLiveMonitorInfoExpanded] = useState(false);
+
+  const modelColorMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    deviceStats.modelStorage.forEach((entry, i) => {
+      map[entry.slug] = MODEL_COLORS[i % MODEL_COLORS.length];
+    });
+    return map;
+  }, [deviceStats.modelStorage]);
 
   useEffect(() => {
     loadModels();
@@ -557,6 +585,200 @@ export default function SettingsScreen() {
           )}
         </>
       )}
+
+      <View style={styles.modelsSpacer} />
+
+      <TouchableOpacity
+        style={styles.sectionHeader}
+        onPress={() => setDeviceInfoExpanded(!deviceInfoExpanded)}
+        activeOpacity={0.7}
+      >
+        <View style={styles.sectionHeaderLeft}>
+          <Smartphone size={18} color={colors.textPrimary} />
+          <Text style={styles.modelsLabel}>Device Info</Text>
+        </View>
+        {deviceInfoExpanded ? (
+          <ChevronUp size={20} color={colors.textPrimary} />
+        ) : (
+          <ChevronDown size={20} color={colors.textPrimary} />
+        )}
+      </TouchableOpacity>
+
+      {deviceInfoExpanded && (
+        <>
+          {deviceStats.isLoading && !deviceStats.memory ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color={colors.textPrimary} />
+              <Text style={styles.loadingText}>Loading device info...</Text>
+            </View>
+          ) : (
+            <>
+              <Text style={styles.deviceLabel}>
+                {deviceStats.deviceModel} &middot; iOS {deviceStats.systemVersion}
+              </Text>
+
+              {deviceStats.memory && (
+                <View style={styles.infoCard}>
+                  <Text style={styles.infoCardTitle}>Memory</Text>
+                  <View style={styles.infoRow}>
+                    <Text style={styles.infoRowLabel}>Total RAM</Text>
+                    <Text style={styles.infoRowValue}>{formatBytes(deviceStats.memory.total)}</Text>
+                  </View>
+                  <View style={styles.infoRow}>
+                    <Text style={styles.infoRowLabel}>Used Memory</Text>
+                    <Text style={styles.infoRowValue}>{formatBytes(deviceStats.memory.used)}</Text>
+                  </View>
+                  <View style={styles.infoRow}>
+                    <Text style={styles.infoRowLabel}>Usage</Text>
+                    <Text style={styles.infoRowValue}>{deviceStats.memory.usagePercent.toFixed(1)}%</Text>
+                  </View>
+                  <View style={styles.progressBarContainer}>
+                    <View style={[styles.progressBar, { width: `${Math.min(deviceStats.memory.usagePercent, 100)}%` }]} />
+                  </View>
+                </View>
+              )}
+
+              {deviceStats.storage && (
+                <View style={styles.infoCard}>
+                  <Text style={styles.infoCardTitle}>Storage</Text>
+                  <View style={styles.infoRow}>
+                    <Text style={styles.infoRowLabel}>Total</Text>
+                    <Text style={styles.infoRowValue}>{formatBytes(deviceStats.storage.total)}</Text>
+                  </View>
+                  <View style={styles.infoRow}>
+                    <Text style={styles.infoRowLabel}>Used</Text>
+                    <Text style={styles.infoRowValue}>{formatBytes(deviceStats.storage.used)}</Text>
+                  </View>
+                  <View style={styles.infoRow}>
+                    <Text style={styles.infoRowLabel}>Free</Text>
+                    <Text style={styles.infoRowValue}>{formatBytes(deviceStats.storage.free)}</Text>
+                  </View>
+                  <View style={styles.progressBarContainer}>
+                    <View style={[styles.progressBar, { width: `${Math.min(deviceStats.storage.usagePercent, 100)}%` }]} />
+                  </View>
+                </View>
+              )}
+
+              <View style={styles.infoCard}>
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoCardTitle}>Model Storage</Text>
+                  <Text style={styles.infoCardSubtitle}>{formatBytes(deviceStats.totalModelStorageBytes)}</Text>
+                </View>
+                {deviceStats.modelStorage.length === 0 ? (
+                  <Text style={styles.emptyText}>No models downloaded</Text>
+                ) : (
+                  <>
+                    <View style={styles.stackedBarContainer}>
+                      {deviceStats.modelStorage.map((entry) => {
+                        const widthPercent = deviceStats.totalModelStorageBytes > 0
+                          ? (entry.bytes / deviceStats.totalModelStorageBytes) * 100
+                          : 0;
+                        const isHighlighted = highlightedModelSlug === entry.slug;
+                        const isDimmed = highlightedModelSlug !== null && !isHighlighted;
+                        return (
+                          <TouchableOpacity
+                            key={entry.slug}
+                            activeOpacity={0.8}
+                            onPress={() => setHighlightedModelSlug(
+                              highlightedModelSlug === entry.slug ? null : entry.slug
+                            )}
+                            style={[
+                              styles.stackedBarSegment,
+                              {
+                                width: `${widthPercent}%`,
+                                backgroundColor: modelColorMap[entry.slug],
+                                opacity: isDimmed ? 0.2 : 1,
+                              },
+                              isHighlighted && styles.stackedBarSegmentHighlighted,
+                            ]}
+                          />
+                        );
+                      })}
+                    </View>
+
+                    {deviceStats.modelStorage.map((entry) => {
+                      const isHighlighted = highlightedModelSlug === entry.slug;
+                      const isDownloadingEntry = deviceStats.downloadingSlugs.has(entry.slug);
+                      return (
+                        <TouchableOpacity
+                          key={entry.slug}
+                          style={[
+                            styles.modelStorageRow,
+                            isHighlighted && styles.modelStorageRowHighlighted,
+                          ]}
+                          onPress={() => setHighlightedModelSlug(
+                            highlightedModelSlug === entry.slug ? null : entry.slug
+                          )}
+                          activeOpacity={0.7}
+                        >
+                          <View style={styles.modelStorageRowLeft}>
+                            <View
+                              style={[
+                                styles.modelColorDot,
+                                { backgroundColor: modelColorMap[entry.slug] },
+                              ]}
+                            />
+                            <Text style={[
+                              styles.modelStorageSlug,
+                              isHighlighted && styles.modelStorageSlugHighlighted,
+                            ]}>
+                              {entry.slug}
+                            </Text>
+                            {isDownloadingEntry && (
+                              <ActivityIndicator size="small" color={colors.textTertiary} />
+                            )}
+                          </View>
+                          <Text style={[
+                            styles.modelStorageSize,
+                            isHighlighted && styles.modelStorageSizeHighlighted,
+                          ]}>
+                            {formatBytes(entry.bytes)}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </>
+                )}
+              </View>
+
+              <View style={styles.controlsCard}>
+                <View style={styles.controlsRow}>
+                  <TouchableOpacity
+                    style={styles.refreshButton}
+                    onPress={deviceStats.refresh}
+                    activeOpacity={0.7}
+                  >
+                    <RotateCcw size={16} color={colors.textPrimary} />
+                    <Text style={styles.refreshLabel}>Refresh</Text>
+                  </TouchableOpacity>
+
+                  <View style={styles.liveMonitorRow}>
+                    <Text style={styles.liveMonitorLabel}>Live</Text>
+                    <Switch
+                      value={deviceStats.liveMonitoring}
+                      onValueChange={deviceStats.setLiveMonitoring}
+                      trackColor={{ false: colors.border, true: colors.textPrimary }}
+                      thumbColor={colors.background}
+                    />
+                    <TouchableOpacity
+                      onPress={() => setLiveMonitorInfoExpanded(!liveMonitorInfoExpanded)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Info size={16} color={colors.textTertiary} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                {liveMonitorInfoExpanded && (
+                  <Text style={styles.liveMonitorDescription}>
+                    When enabled, memory usage updates automatically every 5 seconds so you can monitor RAM consumption in real time — useful during model inference. Polling stops automatically when this section is collapsed or the app is backgrounded.
+                  </Text>
+                )}
+              </View>
+            </>
+          )}
+        </>
+      )}
     </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -599,6 +821,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: spacing.sm,
     paddingVertical: spacing.xs,
+  },
+  sectionHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   modelsLabel: {
     ...typography.bodySemibold,
@@ -730,5 +957,143 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     minWidth: 60,
     textAlign: 'right',
+  },
+  deviceLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    marginBottom: spacing.md,
+  },
+  infoCard: {
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.md,
+    padding: spacing.lg,
+    marginBottom: spacing.md,
+  },
+  infoCardTitle: {
+    ...typography.bodySemibold,
+    color: colors.textPrimary,
+    marginBottom: spacing.sm,
+  },
+  infoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: spacing.xs,
+  },
+  infoRowLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  infoRowValue: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontWeight: '500',
+  },
+  infoRowBold: {
+    fontWeight: '600',
+  },
+  infoCardSubtitle: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '500',
+  },
+  stackedBarContainer: {
+    flexDirection: 'row',
+    height: 24,
+    borderRadius: borderRadius.sm,
+    overflow: 'hidden',
+    marginBottom: spacing.md,
+  },
+  stackedBarSegment: {
+    height: '100%',
+  },
+  stackedBarSegmentHighlighted: {
+    height: 28,
+    marginTop: -2,
+    borderRadius: 4,
+    zIndex: 1,
+  },
+  modelStorageRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    borderRadius: borderRadius.sm,
+    marginBottom: 2,
+  },
+  modelStorageRowHighlighted: {
+    backgroundColor: colors.surfaceCode,
+  },
+  modelStorageRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  modelColorDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  modelStorageSlug: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  modelStorageSlugHighlighted: {
+    color: colors.textPrimary,
+    fontWeight: '600',
+  },
+  modelStorageSize: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontWeight: '500',
+  },
+  modelStorageSizeHighlighted: {
+    fontWeight: '700',
+  },
+  divider: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginVertical: spacing.sm,
+  },
+  controlsCard: {
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.md,
+    padding: spacing.lg,
+    marginBottom: spacing.md,
+  },
+  controlsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  refreshButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.sm,
+  },
+  refreshLabel: {
+    ...typography.caption,
+    color: colors.textPrimary,
+    fontWeight: '500',
+  },
+  liveMonitorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  liveMonitorLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  liveMonitorDescription: {
+    ...typography.small,
+    color: colors.textTertiary,
+    marginTop: spacing.md,
+    lineHeight: 18,
   },
 });

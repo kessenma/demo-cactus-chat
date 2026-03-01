@@ -12,6 +12,7 @@ interface SettingsState {
   selectedSTTModelSlug: string | null;
   languageModelsExpanded: boolean;
   sttModelsExpanded: boolean;
+  deviceInfoExpanded: boolean;
   setMaxTokens: (maxTokens: number) => void;
   setTemperature: (temperature: number) => void;
   setTopP: (topP: number) => void;
@@ -21,6 +22,7 @@ interface SettingsState {
   setSelectedSTTModelSlug: (slug: string | null) => void;
   setLanguageModelsExpanded: (expanded: boolean) => void;
   setSTTModelsExpanded: (expanded: boolean) => void;
+  setDeviceInfoExpanded: (expanded: boolean) => void;
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -35,6 +37,7 @@ export const useSettingsStore = create<SettingsState>()(
       selectedSTTModelSlug: null,
       languageModelsExpanded: true,
       sttModelsExpanded: true,
+      deviceInfoExpanded: false,
       setMaxTokens: (maxTokens) => set({ maxTokens }),
       setTemperature: (temperature) => set({ temperature }),
       setTopP: (topP) => set({ topP }),
@@ -44,6 +47,7 @@ export const useSettingsStore = create<SettingsState>()(
       setSelectedSTTModelSlug: (slug) => set({ selectedSTTModelSlug: slug }),
       setLanguageModelsExpanded: (expanded) => set({ languageModelsExpanded: expanded }),
       setSTTModelsExpanded: (expanded) => set({ sttModelsExpanded: expanded }),
+      setDeviceInfoExpanded: (expanded) => set({ deviceInfoExpanded: expanded }),
     }),
     {
       name: 'cactus-settings-storage',
